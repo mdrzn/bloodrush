@@ -16,6 +16,34 @@ The simulator runs locally in the browser. [Blood](https://github.com/anomalyco/
 
 In the buggy version, an agent trusts an earlier availability check. The fix checks and claims the seat in one indivisible operation. The initial read still happens in both versions, so the two replays use identical schedules.
 
+## Reproduce the race in SQLite
+
+Run the [database example](examples/sqlite.mjs) with Node.js 22.13+ and no dependencies. It creates a fresh in-memory SQLite database per run. It issues eight passes with a stale check and one with a conditional update for order #1. The serial order issues one in both cases.
+
+```sh
+node examples/sqlite.mjs
+node examples/sqlite.mjs 47123899723
+```
+
+[Replay order #47,123,899,723 in the browser](https://mdrzn.github.io/seat81b/#order=47123899723&step=16&fix=0). You should see seven passes, then one after the fix. In SQLite the fix is to run `UPDATE seats SET holder = ? WHERE id = '81B' AND holder IS NULL` and issue a pass only when exactly one row changed, in the same transaction.
+
+### Test your own code
+
+The [Node adapter](schedule.mjs) calls the same Blood WebAssembly module as the browser. Pass it two functions that operate on a **fresh, isolated test fixture** with a single available item. They may be asynchronous. For example, adapt a coupon redemption service like this.
+
+```js
+import assert from 'node:assert/strict';
+import { replayOrder } from './schedule.mjs';
+
+const attempts = await replayOrder(1, {
+  check: agent => coupons.available('LAST', agent),
+  attempt: (agent, sawAvailable) => coupons.redeem('LAST', agent, sawAvailable)
+});
+assert.equal(attempts.filter(x => x.result === true).length, 1);
+```
+
+The example assumes `redeem` returns a boolean. Each agent checks exactly once and then attempts once, receiving its earlier result. Each callback finishes before the next begins. This makes an interleaving deterministic without sleeps or parallel threads. A service must expose those two boundaries. This cannot see inside a single opaque HTTP request, test isolation between concurrent database connections, or guarantee production correctness. In a real system, also enforce the booking invariant at the storage layer.
+
 ## The math
 
 Each of the eight distinct agents performs exactly two actions, a check followed by a booking attempt. A declined request still takes its second turn. The seat starts free. There are no cancellations, failures or retries.
@@ -47,6 +75,7 @@ The [WebAssembly checks](tests/wasm.mjs) require only Node.js 20 or newer. They 
 
 ```sh
 node tests/wasm.mjs
+node tests/schedule.mjs
 ```
 
 ## Build from Blood

@@ -11,6 +11,7 @@ test:
 	blood lint
 	blood test
 	node tests/wasm.mjs
+	node tests/schedule.mjs
 
 serve:
 	python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
