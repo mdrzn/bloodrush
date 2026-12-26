@@ -1,0 +1,95 @@
+namespace seat81b
+
+priv const AGENTS: u64 = 8
+priv const EVENTS: u64 = 16
+
+// Each agent appears twice. First occurrence checks, second tries to book.
+priv fn schedules() -> u64 {
+    let total: u64 = 1
+    for n in 1u64..=AGENTS { total *= n * (2 * n - 1) }
+    total
+}
+
+priv fn can_issue(saw_free: bool, recheck: bool, issued: u64) -> bool {
+    saw_free && (!recheck || issued == 0)
+}
+
+// Each of eight agents checks availability once, then tries to book once.
+// The atomic version validates the seat again as part of the write.
+@derive(Copy)
+priv struct Counts {
+    schedules: u64 = 0
+    overbooked: u64 = 0
+}
+
+priv fn add_branch(mut out: Counts, choices: u64, branch: Counts) {
+    // Any one of the agents in this group can take the next step.
+    out.schedules += choices * branch.schedules
+    out.overbooked += choices * branch.overbooked
+}
+
+priv fn explore(
+    mut memo: Map<u64, Counts>, recheck: bool,
+    waiting: u64, saw_free: u64, saw_taken: u64, issued: u64
+) -> Counts {
+    // Four base-9 digits, each in 0..=8. Each policy has its own cache.
+    let key = ((waiting * 9 + saw_free) * 9 + saw_taken) * 9 + issued
+    if memo.lookup(key) is .Some(saved) { return saved }
+
+    let counts = Counts {}
+    if waiting + saw_free + saw_taken == 0 {
+        counts.schedules = 1
+        if issued > 1 { counts.overbooked = 1 }
+    }
+    if waiting > 0 {
+        let free: u64 = if issued == 0 { 1 } else { 0 }
+        let next = explore(mut memo, recheck, waiting - 1, saw_free + free, saw_taken + (1 - free), issued)
+        add_branch(mut counts, waiting, next)
+    }
+    if saw_free > 0 {
+        let passes = if can_issue(true, recheck, issued) { issued + 1 } else { issued }
+        let next = explore(mut memo, recheck, waiting, saw_free - 1, saw_taken, passes)
+        add_branch(mut counts, saw_free, next)
+    }
+    if saw_taken > 0 {
+        // Even a declined request contributes its second event.
+        let next = explore(mut memo, recheck, waiting, saw_free, saw_taken - 1, issued)
+        add_branch(mut counts, saw_taken, next)
+    }
+    memo.insert(key, counts)
+    counts
+}
+
+priv fn report(label: str, recheck: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let memo: Map<u64, Counts> = Map.new()
+    let c = explore(mut memo, recheck, AGENTS, 0, 0, 0)
+    std.sys.Stdio.write_out("$label  ${c.overbooked} / ${c.schedules} overbooked  (${memo.len()} states)\n")?
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    report("Stale check", false)?
+    report("Atomic booking", true)?
+}
+
+test "two agents can both check before either books" {
+    let memo: Map<u64, Counts> = Map.new()
+    let c = explore(mut memo, false, 2, 0, 0, 0)
+    assert c.schedules == 6
+    assert c.overbooked == 4
+}
+
+test "only schedules starting with a matching check and booking are safe" {
+    let memo: Map<u64, Counts> = Map.new()
+    let c = explore(mut memo, false, 8, 0, 0, 0)
+    assert c.schedules == 81_729_648_000
+    assert c.overbooked == 76_281_004_800
+    assert memo.len() == 339
+}
+
+test "atomic booking keeps all schedules and eliminates duplicate passes" {
+    let memo: Map<u64, Counts> = Map.new()
+    let c = explore(mut memo, true, 8, 0, 0, 0)
+    assert c.schedules == 81_729_648_000
+    assert c.overbooked == 0
+    assert memo.len() == 129
+}
