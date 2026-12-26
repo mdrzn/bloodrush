@@ -8,7 +8,7 @@ The [Blood library](lib/schedule.blood) generates the event order. Your test sup
 
 ## Reproduce a race in SQLite
 
-[Inspect order 47,123,899,723](https://mdrzn.github.io/bloodrush/#order=47123899723&step=16&fix=0) or [watch the video](https://github.com/mdrzn/bloodrush/releases/download/v0.2.0/bloodrush.mp4). In this example, seven of the eight requests see seat 81B as available before the first write. The remaining request sees that the seat is taken.
+[Inspect order 47,123,899,723](https://mdrzn.github.io/bloodrush/#order=47123899723&step=16&fix=0) or [watch the video](https://github.com/mdrzn/bloodrush/releases/download/v0.2.1/bloodrush.mp4). In this example, seven of the eight requests see seat 81B as available before the first write. The remaining request sees that the seat is taken.
 
 To run the same order against SQLite, use Node.js 22.13 or newer. The checkout includes the compiled module.
 
@@ -34,7 +34,7 @@ The first version writes the reservation whenever a request remembers an empty s
 Add Bloodrush to a project with [Blood 0.0.24](https://github.com/anomalyco/blood/releases/tag/v0.0.24). The library has no package dependencies, FFI or host capabilities.
 
 ```sh
-blood pkg add github:mdrzn/bloodrush@v0.2.0 --path=lib --name=bloodrush --test
+blood pkg add github:mdrzn/bloodrush@v0.2.1 --path=lib --name=bloodrush --test
 ```
 
 This example tries every order in which three customers can redeem a single coupon. Replace the two branches with your own read and write operations, resetting the fixture for each order.
@@ -76,7 +76,7 @@ Request IDs and order numbers start at 1. Each event has an `agent: u64` and an 
 Install the adapter from the GitHub tag with Node.js 20 or newer. It includes TypeScript declarations.
 
 ```sh
-npm install github:mdrzn/bloodrush#v0.2.0
+npm install github:mdrzn/bloodrush#v0.2.1
 ```
 
 For example, replay two requests competing for the last unit of stock. In this order both read before either writes, and request 2 acts first.
@@ -134,3 +134,7 @@ make
 `make` rebuilds [the WebAssembly module](docs/bloodrush.wasm), checks and lints the workspace and runs the Blood and Node tests. To test the checked-in module directly, run `npm test`. The [tests](tests) check the order numbers and event sequences independently of the booking outcomes. Run `make serve` with Python 3 to open the viewer at [localhost:8080](http://127.0.0.1:8080/).
 
 The module contains code from the Blood runtime and standard library, [copyright Anomaly](docs/blood-LICENSE.txt). Font licenses are included [with the fonts](docs/fonts).
+
+## License
+
+Bloodrush is available under the [MIT License](LICENSE), copyright © 2026 mdrzn. The bundled Blood runtime and fonts retain their respective licenses.

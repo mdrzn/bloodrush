@@ -1,6 +1,8 @@
 {
   "name": "bloodrush",
-  "version": "0.2.0",
+  "version": "0.2.1",
+  "license": "MIT",
+  "author": "mdrzn",
   "private": true,
   "description": "Reproduce check-then-act races with deterministic event schedules from Blood",
   "type": "module",
