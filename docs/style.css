@@ -144,3 +144,16 @@ dialog .solid{margin-top:15px}
   #copy{padding:11px 9px;gap:4px}#copy code{font-size:clamp(10px,2.8vw,14px);word-break:break-all;text-align:left}
   .cmd>div{justify-content:space-between;width:100%;flex-wrap:wrap;gap:8px}footer{font-size:10px;flex-wrap:wrap}footer span{display:none}
 }
+/* A ten-request order can have 16 digits before its separators. */
+@media(max-width:600px){
+  #order{font-size:clamp(18px,5.55vw,28px);gap:4px}
+  #order svg{width:18px;margin:2px 0 0}
+  .heading>div:first-child{max-width:100%}
+  #order span{overflow-wrap:anywhere;text-align:left}
+  #copy code{white-space:normal;word-break:normal;overflow-wrap:normal}
+}
+@media(max-width:380px){
+  nav{font-size:13px;gap:8px}nav #load{white-space:nowrap;gap:4px;font-size:12px;padding:0 6px}
+  .brand{font-size:21px}nav #load svg{width:14px}
+  #grid .tick:nth-child(even):not(.now){font-size:0}
+}
