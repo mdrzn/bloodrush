@@ -3,8 +3,8 @@
 all: wasm test
 
 wasm:
-	blood build seat81b.frame --target wasm32-unknown-unknown --emit cdylib --opt z -o docs/seat81b.wasm
-	chmod 644 docs/seat81b.wasm
+	blood build booking.booking_frame --target wasm32-unknown-unknown --emit cdylib --opt z -o docs/bloodrush.wasm
+	chmod 644 docs/bloodrush.wasm
 
 test:
 	blood check

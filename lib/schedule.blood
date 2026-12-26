@@ -1,0 +1,87 @@
+/// Deterministic check-then-act schedules for a bounded set of callers.
+/// Both caller IDs and schedule numbers start at one.
+namespace bloodrush
+
+/// The maximum keeps every schedule number exactly representable in JavaScript.
+pub const MAX_AGENTS: u64 = 10
+
+@derive(Copy)
+pub enum Error { BadAgentCount, BadOrder, BadTrace }
+
+@derive(Copy)
+pub enum Action { Check, Attempt }
+
+@derive(Copy)
+pub struct Event {
+    pub agent: u64
+    pub action: Action
+}
+
+/// Return the number of schedules for 1 to 10 callers: (2n)! / 2^n.
+pub fn count(agents: u64) -> u64 fails { Error } {
+    if agents == 0 || agents > MAX_AGENTS { fail .BadAgentCount }
+    let ways = 1u64
+    for n in 1..=agents { ways *= n * (2 * n - 1) }
+    ways
+}
+
+// After a prefix, a caller with k remaining actions heads k/remaining
+// of all suffixes. Check slots come first, then attempt slots, each by
+// increasing caller ID. The first schedule checks everyone before acting.
+priv fn block_size(left: Vec<u64>, slot: u64, remaining: u64, ways: u64) -> u64 {
+    let n = left.len()
+    let copies = left[slot % n]
+    let needed: u64 = if slot < n { 2 } else { 1 }
+    if copies == needed { ways * copies / remaining } else { 0 }
+}
+
+/// Select one valid schedule directly. A rejected caller still gets its
+/// attempt, so the trace stays the same when the application rule changes.
+pub fn schedule(agents: u64, order: u64) -> Vec<Event> fails { Error } {
+    let ways = count(agents)?
+    if order == 0 || order > ways { fail .BadOrder }
+    let offset = order - 1
+    let left = Vec.filled<u64>(agents, 2)
+    let size = 2 * agents
+    let trace = Vec.with_capacity<Event>(size)
+    for step in 0..size {
+        for slot in 0..size {
+            let block = block_size(left, slot, size - step, ways)
+            if offset >= block {
+                offset -= block
+                continue
+            }
+            let agent = slot % agents
+            let action: Action = if slot < agents { .Check } else { .Attempt }
+            trace.push(Event { agent: agent + 1, action })
+            ways = block
+            left[agent] -= 1
+            break
+        }
+    }
+    trace
+}
+
+/// Turn a recorded sequence of checks and attempts into a replay number.
+/// Reject partial traces, out-of-range IDs, duplicate or reversed actions.
+pub fn order_of(agents: u64, trace: [Event]) -> u64 fails { Error } {
+    let ways = count(agents)?
+    let size = 2 * agents
+    if trace.len() != size { fail .BadTrace }
+    let left = Vec.filled<u64>(agents, 2)
+    let order = 1u64
+    for step in 0..size {
+        let event = trace[step]
+        if event.agent == 0 || event.agent > agents { fail .BadTrace }
+        let agent = event.agent - 1
+        let actual = if event.action is .Check { agent } else { agents + agent }
+        let block = block_size(left, actual, size - step, ways)
+        if block == 0 { fail .BadTrace }
+        for earlier in 0..actual {
+            order += block_size(left, earlier, size - step, ways)
+        }
+        left[agent] -= 1
+        ways = block
+    }
+    order
+}

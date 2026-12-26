@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { replayOrder, orderCount } from '../schedule.mjs';
+import { readFile } from 'node:fs/promises';
+import { count, schedule, orderOf, replayOrder, orderCount } from '../schedule.mjs';
 
 for (const n of [-1, 0, orderCount + 1, NaN, 1.5, '1']) {
   await assert.rejects(replayOrder(n, {}), RangeError);
@@ -41,3 +42,55 @@ await assert.rejects(replayOrder(1, {
 }), /aborted/);
 assert.equal(calls, 1);
 console.log('Verified async callbacks, snapshots, order bounds and error propagation.');
+
+for (const n of [0, -1, 0.1, '1', 11, 2 ** 32 + 2, NaN, Infinity]) {
+  assert.throws(() => count(n), RangeError);
+  assert.throws(() => schedule(n, 1), RangeError);
+  assert.throws(() => orderOf(n, []), RangeError);
+}
+for (const bad of [[], [{ agent: 1, action: 'check' }], [null, null], Array(2),
+    [{ agent: 1, action: 'check' }, { agent: 257, action: 'attempt' }],
+    [{ agent: 1, action: 'check' }, { agent: 1, action: 'redeem' }],
+    [{ agent: 1, action: 'attempt' }, { agent: 1, action: 'check' }],
+    [{ agent: 1, action: 'check' }, { agent: 1, action: 'check' }]]) {
+  assert.throws(() => orderOf(1, bad));
+}
+
+let total = 1;
+for (let n = 1; n <= 10; n++) {
+  total *= n * (2 * n - 1);
+  assert.equal(count(n), total);
+  const orders = n <= 4 ? Array.from({length: total}, (_, i) => i + 1) :
+    [1, 2, Math.floor(total / 2), total - 1, total];
+  for (const order of orders) {
+    const trace = schedule(n, order);
+    assert.equal(trace.length, 2 * n);
+    for (let agent = 1; agent <= n; agent++) {
+      const mine = trace.filter(event => event.agent === agent);
+      assert.deepEqual(mine.map(x => x.action), ['check', 'attempt']);
+    }
+    assert.equal(orderOf(n, trace), order);
+  }
+}
+
+const recorded = [
+  { agent: 1, action: 'check' },
+  { agent: 2, action: 'check' },
+  { agent: 2, action: 'attempt' },
+  { agent: 1, action: 'attempt' }
+];
+assert.equal(orderOf(2, recorded), 2);
+assert.deepEqual(schedule(2, 2), recorded);
+const winners = await replayOrder(2, {
+  agents: 2,
+  check: id => id,
+  attempt: (id, value) => value
+});
+assert.deepEqual(winners, [{step: 3, agent: 2, result: 2}, {step: 4, agent: 1, result: 1}]);
+console.log('Verified trace encoding and replay across 1 to 10 agents.');
+
+const fixture = JSON.parse(await readFile(
+  new URL('../examples/trace.json', import.meta.url), 'utf8'));
+assert.equal(orderOf(8, fixture), 47123899723);
+assert.deepEqual(schedule(8, 47123899723), fixture);
+console.log('Replayed examples/trace.json from order 47123899723.');

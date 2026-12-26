@@ -1,0 +1,18 @@
+[
+  {"agent":5,"action":"check"},
+  {"agent":6,"action":"check"},
+  {"agent":7,"action":"check"},
+  {"agent":2,"action":"check"},
+  {"agent":1,"action":"check"},
+  {"agent":8,"action":"check"},
+  {"agent":4,"action":"check"},
+  {"agent":6,"action":"attempt"},
+  {"agent":3,"action":"check"},
+  {"agent":1,"action":"attempt"},
+  {"agent":7,"action":"attempt"},
+  {"agent":3,"action":"attempt"},
+  {"agent":8,"action":"attempt"},
+  {"agent":2,"action":"attempt"},
+  {"agent":4,"action":"attempt"},
+  {"agent":5,"action":"attempt"}
+]

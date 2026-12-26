@@ -1,0 +1,28 @@
+namespace coupons
+
+// Each schedule gets its own stock and a per-customer snapshot of availability.
+priv fn discounts(order: u64, recheck: bool) -> u64 fails { bloodrush.Error } {
+    let events = bloodrush.schedule(3, order)?
+    let seen = Vec.filled<bool>(3, false)
+    let issued = 0u64
+    for e in events {
+        let i = e.agent - 1
+        if e.action is .Check {
+            seen[i] = issued == 0
+        } else if seen[i] && (!recheck || issued == 0) {
+            issued += 1
+        }
+    }
+    issued
+}
+
+test "redeeming the last coupon issues exactly one discount" {
+    let total = bloodrush.count(3)?
+    assert total == 90
+    let stale_failures = 0u64
+    for order in 1..=total {
+        if discounts(order, false)? > 1 { stale_failures += 1 }
+        assert discounts(order, true)? == 1
+    }
+    assert stale_failures == 72
+}

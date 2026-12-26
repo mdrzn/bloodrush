@@ -1,0 +1,88 @@
+namespace booking
+
+// The Node adapter consumes one-based schedule numbers directly.
+// Zero means an invalid input. A negative agent denotes an attempt.
+@export("schedule_count")
+pub fn count(agents: u32) -> u64 {
+    bloodrush.count(agents.to_u64()) ?? 0
+}
+
+@export("schedule_event")
+pub fn event(agents: u32, order: u64, step: u32) -> i32 {
+    let .Ok(trace) = try bloodrush.schedule(agents.to_u64(), order) else { return 0 }
+    let i = step.to_u64()
+    if i == 0 || i > trace.len() { return 0 }
+    let e = trace[i - 1]
+    let agent = e.agent.to_i32()
+    if e.action is .Check { agent } else { -agent }
+}
+
+@export("schedule_order")
+pub fn order_of(agents: u32, entries: [i8]) -> u64 {
+    let n = agents.to_u64()
+    if n == 0 || n > bloodrush.MAX_AGENTS || entries.len() != 2 * n { return 0 }
+    let trace = Vec.with_capacity<bloodrush.Event>(entries.len())
+    for entry in entries {
+        let id = entry.to_i32()
+        let agent = if id < 0 { -id } else { id }
+        let action: bloodrush.Action = if id < 0 { .Attempt } else { .Check }
+        trace.push(bloodrush.Event { agent: agent.to_u64(), action })
+    }
+    bloodrush.order_of(n, trace) ?? 0
+}
+
+// Preserve the zero-based frame API used by existing links.
+priv fn replay(agents: u64, rank: u64, steps: u64, recheck: bool) -> u64 {
+    let .Ok(trace) = try bloodrush.schedule(agents, rank + 1) else { return 0 }
+    let states = Vec.filled<u64>(agents, 0)
+    let issued: u64 = 0
+    let last: u64 = 0
+    for step in 0..steps {
+        let e = trace[step]
+        last = e.agent
+        let i = last - 1
+        if e.action is .Check {
+            states[i] = if issued == 0 { 1 } else { 2 }
+        } else if can_issue(states[i] == 1, recheck, issued) {
+            states[i] = if issued == 0 { 3 } else { 4 }
+            issued += 1
+        } else {
+            states[i] = 5
+        }
+    }
+
+    // Low to high nibbles: ticket states, active agent, pass count.
+    let packed = ((issued << 4) | last) << (4 * agents)
+    for i in 0..agents { packed |= states[i] << (4 * i) }
+    packed
+}
+
+@export("booking_frame")
+pub fn booking_frame(agents: u32, rank: u64, steps: u32, guarded: u32) -> u64 {
+    let n = agents.to_u64()
+    if rank >= count(agents) || steps.to_u64() > 2 * n { return 0 }
+    replay(n, rank, steps.to_u64(), guarded != 0)
+}
+
+// Queries 0, 1, 2 return total orders, failed orders and memoized states.
+@export("booking_stats")
+pub fn booking_stats(agents: u32, query: u32, guarded: u32) -> u64 {
+    let total = count(agents)
+    if query == 0 || total == 0 { return total }
+    let memo: Map<u64, Counts> = Map.new()
+    let c = explore(mut memo, guarded != 0, agents.to_u64(), 0, 0, 0)
+    if query == 1 { return c.overbooked }
+    memo.len()
+}
+
+test "all eight check before any booking on rank zero" {
+    assert replay(AGENTS, 0, 8, false) == 0x8_1111_1111
+    assert replay(AGENTS, 0, EVENTS, false) == 0x88_4444_4443
+    assert replay(AGENTS, 0, EVENTS, true) == 0x18_5555_5553
+}
+
+test "the final order is serial and only issues one pass" {
+    let rank = schedules() - 1
+    assert replay(AGENTS, rank, EVENTS, false) == 0x11_3555_5555
+    assert replay(AGENTS, rank, EVENTS, true) == replay(AGENTS, rank, EVENTS, false)
+}

@@ -1,97 +1,136 @@
-# Seat 81B
+# Bloodrush
 
-Eight agents try to book the last seat on a flight from Rome to Miami. All eight get a boarding pass. Which event would you change?
+Bloodrush turns the order of reads and writes in a failing test into a number you can replay. Use it when several requests check the same condition before acting on it, for example when redeeming a coupon, reserving inventory or claiming a job.
 
-**[Try the simulator](https://mdrzn.github.io/seat81b/)** · [Watch the demo](https://github.com/mdrzn/seat81b/releases/latest/download/seat81b.mp4) · [See the critical moment](https://mdrzn.github.io/seat81b/#order=1&step=8&fix=0)
+The [Blood library](lib/schedule.blood) generates the event order. Your test supplies the operations and checks the result. The [Node.js adapter](schedule.mjs) and [browser viewer](https://mdrzn.github.io/bloodrush/) run the same scheduler compiled to WebAssembly.
 
-[![Seat 81B showing eight confirmed boarding passes for one seat](docs/preview.png)](https://mdrzn.github.io/seat81b/)
+[![Bloodrush displaying the event order that led to seven successful claims on seat 81B](docs/preview.png)](https://mdrzn.github.io/bloodrush/)
 
-The simulator runs locally in the browser. [Blood](https://github.com/anomalyco/blood) handles the booking rules, counts the schedules, selects the event order and computes the state of every ticket. The same code runs natively and as WebAssembly. A small JavaScript client draws the results and handles the controls. No backend, account or live AI service is involved.
+## Reproduce a race in SQLite
 
-## Try it
+[Inspect order 47,123,899,723](https://mdrzn.github.io/bloodrush/#order=47123899723&step=16&fix=0) or [watch the walkthrough](https://github.com/mdrzn/bloodrush/releases/download/v0.2.0/bloodrush.mp4). In this example, seven of the eight requests see seat 81B as available before the first write. The eighth sees it after that write.
 
-1. **Replay** the worst case. Pause at step 8, when every agent has seen a free seat.
-2. Scrub to step 10. Two agents now hold passes for seat 81B. **Apply atomic fix** to see how the same events play out with a different rule.
-3. **Shuffle** the schedule or choose a specific order by number. The link button copies the exact order, playback position and policy.
-
-In the buggy version, an agent trusts an earlier availability check. The fix checks and claims the seat in one indivisible operation. The initial read still happens in both versions, so the two replays use identical schedules.
-
-## Reproduce the race in SQLite
-
-Run the [database example](examples/sqlite.mjs) with Node.js 22.13+ and no dependencies. It creates a fresh in-memory SQLite database per run. It issues eight passes with a stale check and one with a conditional update for order #1. The serial order issues one in both cases.
+To run the same order against SQLite, use Node.js 22.13 or newer. The checkout includes the compiled module.
 
 ```sh
-node examples/sqlite.mjs
-node examples/sqlite.mjs 47123899723
+git clone https://github.com/mdrzn/bloodrush.git
+cd bloodrush
+node examples/encode.mjs examples/trace.json
+node examples/sqlite.mjs 47123899723 8
 ```
 
-[Replay order #47,123,899,723 in the browser](https://mdrzn.github.io/seat81b/#order=47123899723&step=16&fix=0). You should see seven passes, then one after the fix. In SQLite the fix is to run `UPDATE seats SET holder = ? WHERE id = '81B' AND holder IS NULL` and issue a pass only when exactly one row changed, in the same transaction.
+The first command after checkout converts [the event log](examples/trace.json) to the number used by the second. The [SQLite example](examples/sqlite.mjs) creates a fresh in-memory database for each booking rule and checks the rows it wrote.
 
-### Test your own code
+```text
+Order #47123899723 with 8 agents
+  Stale check    7 issued  (holder IDs 6, 1, 7, 8, 2, 4, 5)
+  Atomic update  1 issued  (holder ID 6)
+```
 
-The [Node adapter](schedule.mjs) calls the same Blood WebAssembly module as the browser. Pass it two functions that operate on a **fresh, isolated test fixture** with a single available item. They may be asynchronous. For example, adapt a coupon redemption service like this.
+The first version writes the reservation whenever a request remembers an empty seat. The second runs `UPDATE seats SET holder = ? WHERE id = '81B' AND holder IS NULL` and issues a pass in the same transaction only if the update changed one row.
+
+## Use with Blood
+
+Add Bloodrush to a project with [Blood 0.0.24](https://github.com/anomalyco/blood/releases/tag/v0.0.24). The library has no package dependencies, FFI or host capabilities.
+
+```sh
+blood pkg add github:mdrzn/bloodrush@v0.2.0 --path=lib --name=bloodrush --test
+```
+
+This example tries every order in which three customers can redeem a single coupon. Replace the two branches with your own read and write operations, resetting the fixture for each order.
+
+```blood
+namespace coupons
+
+test "redeeming the last coupon issues exactly one discount" {
+    let total = bloodrush.count(3)?
+    for order in 1..=total {
+        let events = bloodrush.schedule(3, order)?
+        let seen = Vec.filled<bool>(3, false)
+        let issued = 0u64
+        for e in events {
+            let i = e.agent - 1
+            if e.action is .Check {
+                seen[i] = issued == 0
+            } else if seen[i] && issued == 0 {
+                issued += 1
+            }
+        }
+        assert issued == 1
+    }
+}
+```
+
+The [coupon test](examples/coupons/coupon_tests.blood) also runs the version that trusts each customer's earlier check. It issues multiple discounts in 72 of 90 schedules. From the repository root, run `blood test examples/coupons/coupon_tests.blood`.
+
+| Blood API | Result |
+| --- | --- |
+| `bloodrush.count(n)?` | Number of valid schedules for 1 to 10 requests |
+| `bloodrush.schedule(n, order)?` | A `Vec<bloodrush.Event>` of exactly `2 * n` events |
+| `bloodrush.order_of(n, events)?` | The number that reproduces a complete sequence of events |
+
+Request IDs and order numbers start at 1. Each event has an `agent: u64` and an `action` of `.Check` or `.Attempt`. The library reports invalid inputs through `bloodrush.Error` with `.BadAgentCount`, `.BadOrder` or `.BadTrace`. Save **both** the request count and order number when you find a failing case.
+
+## Use with Node.js
+
+Install the adapter from the GitHub tag with Node.js 20 or newer. It includes TypeScript declarations.
+
+```sh
+npm install github:mdrzn/bloodrush#v0.2.0
+```
+
+For example, replay two requests competing for the last unit of stock. In this order both read before either writes, and request 2 acts first.
 
 ```js
 import assert from 'node:assert/strict';
-import { replayOrder } from './schedule.mjs';
+import { replayOrder } from 'bloodrush';
 
-const attempts = await replayOrder(1, {
-  check: agent => coupons.available('LAST', agent),
-  attempt: (agent, sawAvailable) => coupons.redeem('LAST', agent, sawAvailable)
+let stock = 1;
+const attempts = await replayOrder(2, {
+  agents: 2,
+  check: () => stock > 0,
+  attempt: (agent, sawStock) => {
+    if (!sawStock || stock === 0) return false;
+    stock--;
+    return true;
+  }
 });
-assert.equal(attempts.filter(x => x.result === true).length, 1);
+assert.deepEqual(attempts.map(x => [x.agent, x.result]), [[2, true], [1, false]]);
 ```
 
-The example assumes `redeem` returns a boolean. Each agent checks exactly once and then attempts once, receiving its earlier result. Each callback finishes before the next begins. This makes an interleaving deterministic without sleeps or parallel threads. A service must expose those two boundaries. This cannot see inside a single opaque HTTP request, test isolation between concurrent database connections, or guarantee production correctness. In a real system, also enforce the booking invariant at the storage layer.
+Each `attempt` receives the value its own `check` returned. Return an immutable snapshot if the state can change. Both callbacks may be async. The runner awaits each one, stops on the first error and returns `{ step, agent, result }` records in attempt order. The default agent count is 8.
 
-## The math
+The adapter also exports `count(n)`, `schedule(n, order)` and `orderOf(n, events)`. The viewer’s **Import trace** control and the Node adapter accept the same JSON format. This log corresponds to `schedule(2, 2)`.
 
-Each of the eight distinct agents performs exactly two actions, a check followed by a booking attempt. A declined request still takes its second turn. The seat starts free. There are no cancellations, failures or retries.
-
-Of the 16! ways to order the events, each check-before-book constraint halves the count. That leaves **16! / 2⁸ = 81,729,648,000 schedules**.
-
-In the buggy model, a schedule is safe only when the first agent also takes the second turn. Otherwise a second agent sees the free seat too. Pairing the first check with its booking leaves seven agents to schedule, giving 8 × 14! / 2⁷ safe orders.
-
-| Booking rule | Distinct states | Schedules with multiple passes |
-| --- | ---: | ---: |
-| Trust the first check | 339 | 76,281,004,800 |
-| Check and claim atomically | 129 | 0 |
-
-[The counter](main.blood) groups agents by what they can do next. A state stores how many agents haven't checked, how many saw the seat free, how many saw it taken, and how many passes have been issued. If five agents could take the same step, the search counts that branch five times but computes its remaining schedules only once. The figures include terminal states.
-
-[The replay engine](replay.blood) can jump to any schedule without storing a list. A given agent starts a fraction of the remaining orders equal to its remaining actions divided by the total actions left. The engine uses those block sizes to recover the next event from the order number. The UI numbers schedules from 1. The WebAssembly API starts at 0.
-
-These counts describe the finite model. They do not predict the odds of a double booking in a real system.
-
-## Run locally
-
-Serve the checked-in site with any static HTTP server. With Python 3, run this from the repository root and open [localhost:8080](http://127.0.0.1:8080).
-
-```sh
-python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
+```json
+[
+  { "agent": 1, "action": "check" },
+  { "agent": 2, "action": "check" },
+  { "agent": 2, "action": "attempt" },
+  { "agent": 1, "action": "attempt" }
+]
 ```
 
-The [WebAssembly checks](tests/wasm.mjs) require only Node.js 20 or newer. They compare the totals with an independent formula and reconstruct over a thousand schedule numbers from every replay step under both policies.
+## Choosing schedules
+
+Each request must check once and then attempt once, even when the attempt is declined. A complete log needs consecutive IDs from 1 through `n`. The viewer applies the order to the booking example. Use the library to test the rules of your own application.
+
+For `n` requests there are `(2n)! / 2ⁿ` valid orders. Try them all for small cases. Four requests give 2,520 orders, while eight give 81,729,648,000. For larger tests, start with order 1, where every check happens before any attempt. The last order runs requests one at a time. Include the exact orders of previous failures in your regression suite.
+
+The scheduler selects an order directly. If a request has `k` actions left out of `r` remaining events, it starts `k/r` of the remaining schedules. Bloodrush uses those block sizes to skip entire groups until it finds the next event. It considers checks first and then attempts, each by increasing request ID. The inverse operation adds up the sizes of skipped groups to recover the order number.
+
+Bloodrush controls the order **between** the callbacks you expose. It cannot interrupt a callback, reproduce thread timing or check database isolation across simultaneous connections. The [booking counter](examples/booking/main.blood) groups equivalent states to count overbookings for that specific model. Those counts describe possible event orders, and say nothing about how often they occur in production.
+
+## Build and test
+
+The workspace pins Blood 0.0.24. We tested the build on Linux x86-64 with Clang 19 and LLD 19. Set `BLOOD_CC` and `BLOOD_WASM_LD` when the tools have versioned names or live outside your PATH.
 
 ```sh
-node tests/wasm.mjs
-node tests/schedule.mjs
-```
-
-## Build from Blood
-
-The project pins [Blood 0.0.24](https://github.com/anomalyco/blood/releases/tag/v0.0.24). The build was tested on Linux x86-64 with Clang 19 and LLD 19. Set `BLOOD_CC` and `BLOOD_WASM_LD` if the executables are versioned or outside your PATH. For example, on Ubuntu with the versioned LLVM packages installed, run the following in a shell with Blood on PATH.
-
-```sh
-export BLOOD_CC="$(command -v clang-19)"
-export BLOOD_WASM_LD="$(command -v wasm-ld-19)"
 blood test
-blood run
+blood run booking.main
 make
 ```
 
-`make` rebuilds the browser module, checks and lints the Blood source, and runs both test suites. To build just the module, use `make wasm`. GitHub Pages serves the static files in [docs](docs) directly.
+`make` rebuilds [the WebAssembly module](docs/bloodrush.wasm), checks and lints the workspace and runs the Blood and Node tests. To test the checked-in module directly, run `npm test`. The [tests](tests) check the order numbers and event sequences independently of the booking outcomes. Run `make serve` with Python 3 to open the viewer at [localhost:8080](http://127.0.0.1:8080/).
 
-## Credits
-
-The compiled module includes code from the Blood runtime and standard library, [copyright Anomaly](docs/blood-LICENSE.txt). The interface uses [Space Grotesk](docs/fonts/spacegrotesk-OFL.txt), [Barlow Condensed](docs/fonts/barlowcondensed-OFL.txt) and [IBM Plex Mono](docs/fonts/ibmplexmono-OFL.txt) from Google Fonts.
+The module contains code from the Blood runtime and standard library, [copyright Anomaly](docs/blood-LICENSE.txt). Font licenses are included [with the fonts](docs/fonts).

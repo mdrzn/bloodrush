@@ -1,0 +1,4 @@
+Workspace {
+    members: ["lib", "examples/booking", "examples/coupons"]
+    toolchain: "0.0.24"
+}

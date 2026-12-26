@@ -1,0 +1,7 @@
+Package {
+    name: "booking"
+    entry: "booking.main"
+    deps: [Dep { name: "bloodrush" }]
+    caps: [.Stdio]
+    ffi: Ffi { symbols: ["booking_frame", "booking_stats", "schedule_count", "schedule_event", "schedule_order"] }
+}

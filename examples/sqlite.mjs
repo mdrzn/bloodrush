@@ -1,9 +1,9 @@
 // Run with Node.js 22.13+ from a checkout. Only temporary databases are used.
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { orderCount, replayOrder } from '../schedule.mjs';
+import { count, replayOrder } from '../schedule.mjs';
 
-async function run(order, atomic) {
+async function run(agents, order, atomic) {
   const db = new DatabaseSync(':memory:');
   try {
     db.exec(`
@@ -18,6 +18,7 @@ async function run(order, atomic) {
     const issue = db.prepare("INSERT INTO passes VALUES (?, '81B')");
 
     const attempts = await replayOrder(order, {
+      agents,
       check: () => read.get().holder === null,
       attempt(agent, sawFree) {
         if (!sawFree) return false;
@@ -44,14 +45,16 @@ async function run(order, atomic) {
 }
 
 const selected = process.argv[2];
+const agents = Number(process.argv[3] ?? 8);
+const orderCount = count(agents);
 const orders = selected === undefined ? [1, orderCount] : [Number(selected)];
 for (const order of orders) {
-  const stale = await run(order, false);
-  const guarded = await run(order, true);
+  const stale = await run(agents, order, false);
+  const guarded = await run(agents, order, true);
   assert.deepEqual(guarded, [stale[0]]);
-  if (order === 1) assert.equal(stale.length, 8);
+  if (order === 1) assert.equal(stale.length, agents);
   if (order === orderCount) assert.equal(stale.length, 1);
-  console.log('Order #' + order + ' | passes issued by the database');
-  console.log('  Stale check   ', stale.length, '   agents', stale.join(', '));
-  console.log('  Atomic update ', guarded.length, '   agent ', guarded.join(', '));
+  console.log('Order #' + order + ' with ' + agents + ' agents');
+  console.log('  Stale check    ' + stale.length + ' issued  (holder IDs ' + stale.join(', ') + ')');
+  console.log('  Atomic update  ' + guarded.length + ' issued  (holder ID ' + guarded[0] + ')');
 }

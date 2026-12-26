@@ -1,20 +1,17 @@
-namespace seat81b
+namespace booking
 
 priv const AGENTS: u64 = 8
 priv const EVENTS: u64 = 16
 
-// Each agent appears twice. First occurrence checks, second tries to book.
 priv fn schedules() -> u64 {
-    let total: u64 = 1
-    for n in 1u64..=AGENTS { total *= n * (2 * n - 1) }
-    total
+    bloodrush.count(AGENTS) ?? 0
 }
 
 priv fn can_issue(saw_free: bool, recheck: bool, issued: u64) -> bool {
     saw_free && (!recheck || issued == 0)
 }
 
-// Each of eight agents checks availability once, then tries to book once.
+// Each agent checks availability once, then tries to book once.
 // The atomic version validates the seat again as part of the write.
 @derive(Copy)
 priv struct Counts {
@@ -32,8 +29,8 @@ priv fn explore(
     mut memo: Map<u64, Counts>, recheck: bool,
     waiting: u64, saw_free: u64, saw_taken: u64, issued: u64
 ) -> Counts {
-    // Four base-9 digits, each in 0..=8. Each policy has its own cache.
-    let key = ((waiting * 9 + saw_free) * 9 + saw_taken) * 9 + issued
+    // Four base-11 digits, each in 0..=10. Each policy has its own cache.
+    let key = ((waiting * 11 + saw_free) * 11 + saw_taken) * 11 + issued
     if memo.lookup(key) is .Some(saved) { return saved }
 
     let counts = Counts {}

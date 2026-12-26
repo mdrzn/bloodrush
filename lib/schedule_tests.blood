@@ -1,0 +1,69 @@
+namespace bloodrush
+
+test "counts and endpoint orders fit exactly through ten agents" {
+    let counts: Vec<u64> = [
+        1, 6, 90, 2520, 113400, 7484400, 681080400, 81729648000,
+        12504636144000, 2375880867360000,
+    ]
+    for n in 1..=MAX_AGENTS {
+        let total = count(n)?
+        assert total == counts[n - 1]
+        let race = schedule(n, 1)?
+        let serial = schedule(n, total)?
+        for i in 0..n {
+            assert race[i].agent == i + 1
+            assert race[i].action is .Check
+            assert race[i + n].agent == i + 1
+            assert race[i + n].action is .Attempt
+            assert serial[i * 2].agent == n - i
+            assert serial[i * 2].action is .Check
+            assert serial[i * 2 + 1].agent == n - i
+            assert serial[i * 2 + 1].action is .Attempt
+        }
+        assert order_of(n, race)? == 1
+        assert order_of(n, serial)? == total
+        assert order_of(n, schedule(n, total / 2 + 1)?)? == total / 2 + 1
+    }
+}
+
+test "all orders up to four agents round trip" {
+    for n in 1u64..=4 {
+        let total = count(n)?
+        for order in 1..=total {
+            let trace = schedule(n, order)?
+            assert trace.len() == 2 * n
+            assert order_of(n, trace)? == order
+        }
+    }
+}
+
+test "recorded checks and attempts identify a schedule" {
+    let trace = [
+        Event { agent: 1, action: .Check },
+        Event { agent: 2, action: .Check },
+        Event { agent: 2, action: .Attempt },
+        Event { agent: 1, action: .Attempt },
+    ]
+    assert order_of(2, trace)? == 2
+}
+
+test "invalid agent counts and orders return errors" {
+    assert (try count(0)) is .Err(.BadAgentCount)
+    assert (try schedule(11, 1)) is .Err(.BadAgentCount)
+    assert (try order_of(std.u64.MAX, [])) is .Err(.BadAgentCount)
+    assert (try schedule(2, 0)) is .Err(.BadOrder)
+    assert (try schedule(2, 7)) is .Err(.BadOrder)
+    assert (try schedule(10, std.u64.MAX)) is .Err(.BadOrder)
+}
+
+test "malformed traces cannot be assigned a number" {
+    let read = Event { agent: 1, action: .Check }
+    let write = Event { agent: 1, action: .Attempt }
+    assert (try order_of(1, [read])) is .Err(.BadTrace)
+    assert (try order_of(1, [read, write, write])) is .Err(.BadTrace)
+    assert (try order_of(1, [read, read])) is .Err(.BadTrace)
+    assert (try order_of(1, [write, read])) is .Err(.BadTrace)
+    assert (try order_of(2, [read, write, read, write])) is .Err(.BadTrace)
+    assert (try order_of(1, [read, Event { agent: 0, action: .Attempt }])) is .Err(.BadTrace)
+    assert (try order_of(1, [read, Event { agent: std.u64.MAX, action: .Attempt }])) is .Err(.BadTrace)
+}

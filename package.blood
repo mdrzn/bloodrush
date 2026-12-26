@@ -1,7 +1,0 @@
-Package {
-    name: "seat81b"
-    toolchain: "0.0.24"
-    entry: "seat81b.main"
-    caps: [.Stdio]
-    ffi: Ffi { symbols: ["seat_stats", "seat_frame"] }
-}
