@@ -1,14 +1,14 @@
+[![Bloodrush displaying the event order that led to seven successful claims on seat 81B](docs/preview.png)](https://mdrzn.github.io/bloodrush/)
+
 # Bloodrush
 
-Bloodrush turns the order of reads and writes in a failing test into a number you can replay. Use it when several requests check the same condition before acting on it, for example when redeeming a coupon, reserving inventory or claiming a job.
+When a test fails because two requests both claimed the last item in stock, how do you get them to do it again? Bloodrush encodes the order of their checks and writes as a number. Save that number and the request count in your test and you can replay the same sequence after changing your code.
 
 The [Blood library](lib/schedule.blood) generates the event order. Your test supplies the operations and checks the result. The [Node.js adapter](schedule.mjs) and [browser viewer](https://mdrzn.github.io/bloodrush/) run the same scheduler compiled to WebAssembly.
 
-[![Bloodrush displaying the event order that led to seven successful claims on seat 81B](docs/preview.png)](https://mdrzn.github.io/bloodrush/)
-
 ## Reproduce a race in SQLite
 
-[Inspect order 47,123,899,723](https://mdrzn.github.io/bloodrush/#order=47123899723&step=16&fix=0) or [watch the walkthrough](https://github.com/mdrzn/bloodrush/releases/download/v0.2.0/bloodrush.mp4). In this example, seven of the eight requests see seat 81B as available before the first write. The eighth sees it after that write.
+[Inspect order 47,123,899,723](https://mdrzn.github.io/bloodrush/#order=47123899723&step=16&fix=0) or [watch the video](https://github.com/mdrzn/bloodrush/releases/download/v0.2.0/bloodrush.mp4). In this example, seven of the eight requests see seat 81B as available before the first write. The remaining request sees that the seat is taken.
 
 To run the same order against SQLite, use Node.js 22.13 or newer. The checkout includes the compiled module.
 
@@ -119,7 +119,7 @@ For `n` requests there are `(2n)! / 2ⁿ` valid orders. Try them all for small c
 
 The scheduler selects an order directly. If a request has `k` actions left out of `r` remaining events, it starts `k/r` of the remaining schedules. Bloodrush uses those block sizes to skip entire groups until it finds the next event. It considers checks first and then attempts, each by increasing request ID. The inverse operation adds up the sizes of skipped groups to recover the order number.
 
-Bloodrush controls the order **between** the callbacks you expose. It cannot interrupt a callback, reproduce thread timing or check database isolation across simultaneous connections. The [booking counter](examples/booking/main.blood) groups equivalent states to count overbookings for that specific model. Those counts describe possible event orders, and say nothing about how often they occur in production.
+Bloodrush controls the order **between** the callbacks you expose. It cannot interrupt a callback, reproduce thread timing or check database isolation across simultaneous connections. The [booking counter](examples/booking/main.blood) groups equivalent states to count overbookings for that specific model. The frequency of those orders in production depends on your workload.
 
 ## Build and test
 
