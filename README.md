@@ -1,8 +1,6 @@
 [![Bloodrush displaying the event order that led to seven successful claims on seat 81B](docs/preview.png)](https://mdrzn.github.io/bloodrush/)
 
-# Bloodrush
-
-[![Release downloads](https://img.shields.io/github/downloads/mdrzn/bloodrush/total?color=2ea44f)](https://github.com/mdrzn/bloodrush/releases)
+# Bloodrush <a href="https://github.com/mdrzn/bloodrush/releases"><img align="right" height="20" src="https://img.shields.io/github/downloads/mdrzn/bloodrush/total?color=2ea44f" alt="Release downloads"></a>
 
 When a test fails because two requests both claimed the last item in stock, how do you get them to do it again? Bloodrush encodes the order of their checks and writes as a number. Save that number and the request count in your test and you can replay the same sequence after changing your code.
 
