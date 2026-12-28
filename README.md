@@ -2,6 +2,8 @@
 
 # Bloodrush
 
+[![Release downloads](https://img.shields.io/github/downloads/mdrzn/bloodrush/total?color=2ea44f)](https://github.com/mdrzn/bloodrush/releases)
+
 When a test fails because two requests both claimed the last item in stock, how do you get them to do it again? Bloodrush encodes the order of their checks and writes as a number. Save that number and the request count in your test and you can replay the same sequence after changing your code.
 
 The [Blood library](lib/schedule.blood) generates the event order. Your test supplies the operations and checks the result. The [Node.js adapter](schedule.mjs) and [browser viewer](https://mdrzn.github.io/bloodrush/) run the same scheduler compiled to WebAssembly.
