@@ -2,6 +2,8 @@
 
 # <a href="https://github.com/mdrzn/bloodrush/releases"><img align="right" height="20" src="https://img.shields.io/github/downloads/mdrzn/bloodrush/total?color=2ea44f" alt="Release downloads"></a> <a href="README.it.md" title="Italiano"><img align="right" width="22" height="22" src="https://github.githubassets.com/images/icons/emoji/unicode/1f1ee-1f1f9.png?v8" alt="IT"></a><a href="README.md" title="English"><img align="right" width="22" height="22" src="https://github.githubassets.com/images/icons/emoji/unicode/1f1ec-1f1e7.png?v8" alt="EN"></a>&nbsp; Bloodrush
 
+[![BloodPkg](https://bloodpkg.org/badge/mdrzn/bloodrush.svg)](https://bloodpkg.org/pkg/mdrzn/bloodrush/)
+
 When a test fails because two requests both claimed the last item in stock, how do you get them to do it again? Bloodrush encodes the order of their checks and writes as a number. Save that number and the request count in your test and you can replay the same sequence after changing your code.
 
 The [Blood library](lib/schedule.blood) generates the event order. Your test supplies the operations and checks the result. The [Node.js adapter](schedule.mjs) and [browser viewer](https://mdrzn.github.io/bloodrush/) run the same scheduler compiled to WebAssembly.
